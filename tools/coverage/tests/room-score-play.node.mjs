@@ -11,14 +11,14 @@ for (const mode of ['play']) test(`room ${mode} sees ranked standings and role-a
   };
   let view=initial, poll, offline=false;
   const app={innerHTML:'',className:''}, connection={}, sound={}, error={};
-  const restart={}; const calls=[]; const original={};
+  const restart={}; const calls=[]; const original={}; const removed=[];
   const fake={
     document:{
       querySelector:(sel)=>({'#app':app,'#sound':sound,'#connection':connection,'#error':error}[sel]??null),
       querySelectorAll:(sel)=>sel==='[data-action="restart"]' && app.innerHTML.includes('data-action="restart"')?[restart]:[],
     },
     location:{pathname:'/'+mode,origin:'http://127.0.0.1',search:''},
-    sessionStorage:{getItem:()=>`fixture-${mode}`},
+    sessionStorage:{getItem:()=>`fixture-${mode}`,removeItem:key=>removed.push(key)},
     setInterval:(fn,ms)=>{if(ms===650)poll=fn;return 1;},
     fetch:async(url,options)=>{
       calls.push({url,options});
@@ -61,6 +61,13 @@ for (const mode of ['play']) test(`room ${mode} sees ranked standings and role-a
     await poll();
     assert.equal(connection.textContent,'● LOCAL LOUNGE');
     assert.deepEqual(calls.map(c=>[c.url,c.options.headers.Authorization]),Array(3).fill(['/api/state','Bearer fixture-play']));
+    view={phase:'idle',epoch:10,role:'spectator',players:[]};
+    await poll();
+    assert.deepEqual(removed,['vb-player']);
+    assert.match(app.innerHTML,/id="join"/);
+    await poll();
+    assert.equal(calls.at(-1).options.headers.Authorization,'Bearer ');
+    assert.deepEqual(removed,['vb-player']);
   } finally {
     for(const [key,desc] of Object.entries(original)) if(desc) Object.defineProperty(globalThis,key,desc); else delete globalThis[key];
   }
