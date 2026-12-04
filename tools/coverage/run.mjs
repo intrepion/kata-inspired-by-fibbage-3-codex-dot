@@ -78,7 +78,7 @@ if (out) {
     const tests = ['test/game.test.mjs', ...['http-normal', 'solo-entry', 'room-score-host', 'room-score-play', 'room-double-take', 'room-write', 'room-host-progress'].map(name => `tools/coverage/tests/${name}.node.mjs`)];
     for (const test of tests) fs.accessSync(path.join(copy, test), fs.constants.R_OK);
     const { pathToFileURL } = await import('node:url');
-    const run = spawnSync(process.execPath, ['--import', fileURLToPath(import.meta.url), '--test', ...tests],
+    const run = spawnSync(process.execPath, ['--import', import.meta.url, '--test', ...tests],
       { cwd: copy, stdio: 'inherit', env: { ...process.env, VELVET_COVERAGE_COPY: pathToFileURL(copy + path.sep).href, VELVET_COVERAGE_DIR: rawDir } });
     if (run.error) throw run.error;
     if (run.status !== 0) throw new Error('Velvet Bluff tests failed.');
