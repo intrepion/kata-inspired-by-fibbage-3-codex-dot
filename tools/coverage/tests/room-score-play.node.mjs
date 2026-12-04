@@ -9,7 +9,7 @@ for (const mode of ['play']) test(`room ${mode} sees ranked standings and role-a
       : [{name:'Ivy',score:250,likes:0},{name:'Ada',score:1200,likes:0}],
     me:{name:'Ada'},
   };
-  let view=initial;
+  let view=initial, poll, offline=false;
   const app={innerHTML:'',className:''}, connection={}, sound={}, error={};
   const restart={}; const calls=[]; const original={};
   const fake={
@@ -19,10 +19,10 @@ for (const mode of ['play']) test(`room ${mode} sees ranked standings and role-a
     },
     location:{pathname:'/'+mode,origin:'http://127.0.0.1',search:''},
     sessionStorage:{getItem:()=>`fixture-${mode}`},
-    setInterval:()=>1,
+    setInterval:(fn,ms)=>{if(ms===650)poll=fn;return 1;},
     fetch:async(url,options)=>{
       calls.push({url,options});
-      if (url==='/api/state') return {ok:true,json:async()=>view};
+      if (url==='/api/state') return offline?{ok:false}:{ok:true,json:async()=>view};
       assert.equal(url,'/api/action');
       assert.deepEqual(JSON.parse(options.body),{action:'restart',epoch:9});
       view={...initial,phase:'lobby',epoch:10,code:'ABCD'};
@@ -53,6 +53,14 @@ for (const mode of ['play']) test(`room ${mode} sees ranked standings and role-a
       assert.equal(calls.length,1);
     }
     assert.equal(connection.textContent,'● LOCAL LOUNGE');
+    offline=true;
+    await poll();
+    assert.equal(connection.textContent,'RECONNECTING…');
+    assert.match(app.innerHTML,/Your seat stays reserved/);
+    offline=false;
+    await poll();
+    assert.equal(connection.textContent,'● LOCAL LOUNGE');
+    assert.deepEqual(calls.map(c=>[c.url,c.options.headers.Authorization]),Array(3).fill(['/api/state','Bearer fixture-play']));
   } finally {
     for(const [key,desc] of Object.entries(original)) if(desc) Object.defineProperty(globalThis,key,desc); else delete globalThis[key];
   }
