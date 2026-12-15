@@ -19,18 +19,28 @@ test('solo controller completes all rounds including both blanks of the finale a
    });
  };
  const old={document:globalThis.document,FormData, setInterval};
- Object.assign(globalThis,{document:{querySelector:id=>id==='#app'?app:error},FormData:class{constructor(form){this.entries=form.entries;}get(k){return this.entries[k]??null;}},setInterval:()=>1});
+ let tick;
+ Object.assign(globalThis,{document:{querySelector:id=>id==='#app'?app:error},FormData:class{constructor(form){this.entries=form.entries;}get(k){return this.entries[k]??null;}},setInterval:fn=>{tick=fn;return 1}});
  const submit=(id,entries)=>app.querySelector(id).listeners.submit({preventDefault(){},currentTarget:{entries}});
  try{
   await import('../../../solo/solo.js');
+  tick();
+  assert.match(app.innerHTML,/Start solo game/);
   app.querySelector('#start').listeners.click();
   for(let round=1;round<=5;round++){
    assert.match(app.innerHTML,round===5?/THE DOUBLE TAKE/:new RegExp('QUESTION '+round+' OF 5'));
    app.querySelectorAll('[data-category]')[0]?.listeners.click();
    assert.match(app.innerHTML,/Write a convincing bluff/);
+   if(round===1){
+    const before=app.innerHTML;
+    tick();assert.equal(app.innerHTML,before);
+    submit('#bluff',{answer0:''});
+    assert.ok(error.textContent.length>0,'blank bluffs stay editable with an explanation');
+    assert.equal(app.innerHTML,before);
+   }
    const blanks=[...app.innerHTML.matchAll(/name="(answer\d+)"/g)].map(m=>m[1]);
    assert.equal(blanks.length,round===5?2:1);
-   submit('#bluff',Object.fromEntries(blanks.map((k,i)=>[k,'Parade of paper rabbits '+i])));
+   submit('#bluff',Object.fromEntries(blanks.map((k,i)=>[k,'Paper rabbits & hats '+i])));
    assert.match(app.innerHTML,/Find the truth/);
    const entries=new Map();
    for(const [,key,value] of app.innerHTML.matchAll(/name="(vote\d+)" value="([^"]+)"/g))if(!entries.has(key))entries.set(key,value);

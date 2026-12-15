@@ -71,3 +71,49 @@ test('a lounge plays a complete match over its normal local HTTP interface', asy
  assert.equal(next.phase,'lobby');
  assert.deepEqual(next.players.map(p=>[p.name,p.bot]),[['Ada',false],['Bo',false],['BOT 1',true]]);
 });
+
+test('command-line launch serves the lounge entrance and shows friendly navigation errors', { timeout: 12000 }, async () => {
+ const {spawn}=await import('node:child_process');
+ const {createServer:reserve}=await import('node:net');
+ const {setTimeout:delay}=await import('node:timers/promises');
+ const portProbe=reserve();
+ portProbe.listen(0,'127.0.0.1');
+ await once(portProbe,'listening');
+ const {port}=portProbe.address();
+ await new Promise((resolve,reject)=>portProbe.close(e=>e?reject(e):resolve()));
+ const args=['--import','data:text/javascript,process.on("SIGTERM",()=>process.exit(0))','src/server.ts'];
+ if(process.env.VELVET_COVERAGE_RUNNER)args.unshift('--import',process.env.VELVET_COVERAGE_RUNNER);
+ const child=spawn(process.execPath,args,{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','pipe']});
+ const closed=once(child,'close');
+ let boot='';
+ child.stdout.on('data',chunk=>boot+=chunk);
+ child.stderr.on('data',chunk=>boot+=chunk);
+ try {
+  for(let i=0;i<150&&!boot.includes('Player controllers:');i++){
+   assert.equal(child.exitCode,null,boot);
+   await delay(20);
+  }
+  const origin='http://127.0.0.1:'+port;
+  assert.ok(boot.includes('Velvet Bluff host: '+origin+'/host'),boot);
+  for(const path of ['/','/play']){
+   const page=await fetch(origin+path,{signal:AbortSignal.timeout(1500)});
+   assert.equal(page.status,200);
+   assert.match(await page.text(),/Velvet Bluff/);
+  }
+  const noPage=await fetch(origin+'/directions',{signal:AbortSignal.timeout(1500)});
+  assert.equal(noPage.status,404);
+  assert.equal((await noPage.json()).error,'Not found.');
+  const state=await (await fetch(origin+'/api/state',{signal:AbortSignal.timeout(1500)})).json();
+  const typo=state.code==='LAKE'?'FARM':'LAKE';
+  const response=await fetch(origin+'/api/action',{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+   body:JSON.stringify({action:'join',code:typo,name:'New player'}),signal:AbortSignal.timeout(1500),
+  });
+  assert.equal(response.status,400);
+  assert.equal((await response.json()).error,'Room code not found.');
+ } finally {
+  child.kill('SIGTERM');
+  const kill=setTimeout(()=>child.kill('SIGKILL'),1500);
+  try {assert.deepEqual(await closed,[0,null],boot);} finally {clearTimeout(kill);}
+ }
+});

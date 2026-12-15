@@ -92,6 +92,17 @@ test('category turn and rejected draft preserve player focus and editable text',
   assert.match(app.innerHTML,/Your bluff is locked/);
   assert.match(app.innerHTML,/Cloud cheese &amp; jam/);
   assert.equal(get('bluff'),null);
+  view={...view,phase:'write',epoch:18,question:5,prompt:base.prompt,me:{...base.me,answers:null}};
+  await intervals[0]();
+  assert.match(app.innerHTML,/YOUR BELIEVABLE LIE · BLANK 2/);
+  get('blank0').value='Last round draft';
+  view={...view,phase:'vote',epoch:19,prompt:base.prompt,options:base.options,me:{...base.me,votes:null},
+    players:[{id:'1',name:'Ada',connected:true,submitted:true,voted:false}]};
+  await intervals[0]();
+  assert.match(app.innerHTML,/BLANK 2 · WHICH ONE IS TRUE/);
+  view={...view,phase:'write',epoch:20,prompt:base.prompt,me:{...base.me,answers:null}};
+  await intervals[0]();
+  assert.equal(get('blank0').value,'','an old draft is cleared at a phase change');
  } finally {
   for(const [k,d] of Object.entries(old)) if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];
  }
