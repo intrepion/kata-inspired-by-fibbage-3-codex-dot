@@ -82,6 +82,11 @@ test('shared host guides the lounge through write, vote, reveal and final standi
   view={...view,phase:'likes',epoch:18};
   await intervals[0]();
   assert.match(app.innerHTML,/Give one answer a little applause/);
+  view={...view,phase:'likes',question:5,options:base.options};
+  await intervals[0]();
+  assert.match(app.innerHTML,/BLANK 1/);
+  assert.match(app.innerHTML,/BLANK 2/);
+  view={...view,question:1};
   assert.doesNotMatch(app.innerHTML,/data-action="favorite"/);
   view={...view,phase:'reveal',epoch:19,reveal:revealed};
   await intervals[0]();

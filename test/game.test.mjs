@@ -222,3 +222,62 @@ test("locked votes reconnect unchanged and disconnected seats do not stop deadli
   assert.throws(() => g.vote(a.token, [truth], epoch), /ended/);
   assert.equal(g.view(a.token).me.id, a.id);
 });
+
+test("the lounge enforces seat count and leaves an in-progress match intact", () => {
+  const g = new Game(
+    () => 1000,
+    () => 0,
+  );
+  assert.throws(() => g.join("  "), /Use a name/);
+  g.join("Solo");
+  assert.throws(() => g.start(g.hostToken), /at least two players/);
+  for (let i = 2; i <= 8; i++) g.join("Seat " + i);
+  assert.throws(() => g.join("Seat 9"), /lounge is full/);
+  g.start(g.hostToken);
+  assert.throws(() => g.start(g.hostToken), /Already started/);
+  assert.throws(() => g.next(g.hostToken), /after the reveal/);
+  assert.throws(() => g.restart(g.hostToken), /after the match/);
+  assert.equal(g.players.length, 8);
+  assert.equal(g.question, 0);
+  assert.equal(g.phase, "category");
+});
+
+test("category turn order and bluff locks survive rejected player choices", () => {
+  const { g, a, b } = setup();
+  const before = g.epoch;
+  assert.throws(
+    () => g.choose(b.token, g.choices[0].id, before),
+    /Another player is choosing/,
+  );
+  assert.throws(
+    () => g.choose(a.token, "not-on-the-menu", before),
+    /Choose an offered category/,
+  );
+  assert.equal(g.epoch, before);
+  g.choose(a.token, g.choices[0].id, before);
+  const writing = g.epoch;
+  assert.throws(() => g.submit(a.token, [], writing), /Fill each blank/);
+  g.submit(a.token, ["Paper lanterns"], writing);
+  assert.throws(
+    () => g.submit(a.token, ["Glass lanterns"], writing),
+    /bluff is already locked/,
+  );
+  assert.deepEqual(g.view(a.token).me.answers, ["Paper lanterns"]);
+});
+
+test("a completed reveal automatically advances when its timer expires", () => {
+  const { g, expire } = setup();
+  expire();
+  assert.equal(g.phase, "write");
+  expire();
+  assert.equal(g.phase, "vote");
+  expire();
+  assert.equal(g.phase, "likes");
+  expire();
+  assert.equal(g.phase, "reveal");
+  const first = g.epoch;
+  expire();
+  assert.equal(g.phase, "category");
+  assert.equal(g.question, 1);
+  assert.ok(g.epoch > first);
+});
